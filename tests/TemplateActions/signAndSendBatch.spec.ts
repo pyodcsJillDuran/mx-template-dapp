@@ -13,10 +13,7 @@ const keystoreConfig = {
   password: TestDataEnums.keystoreFilePassword
 };
 
-test.describe('Batch Transactions', () => {
-  // Batch transactions tests verify multiple transaction signing functionality
-  // Each test focuses on a specific aspect of the batch transaction process
-
+test.describe('Sign & send batch', () => {
   test.beforeEach(async ({ page }) => {
     await TestActions.navigateToConnectWallet(page);
     await TestActions.connectWebWallet({ page, loginMethod: keystoreConfig });
@@ -53,9 +50,8 @@ test.describe('Batch Transactions', () => {
       .locator(SelectorsEnum.batchTransactionsContainer)
       .waitFor({ state: 'visible' });
 
-    // Verify batch transactions container is visible and in viewport
+    // Verify batch transactions container is in viewport
     const container = page.locator(SelectorsEnum.batchTransactionsContainer);
-    await expect(container).toBeVisible();
     await expect(container).toBeInViewport();
   });
 
@@ -65,7 +61,7 @@ test.describe('Batch Transactions', () => {
     // Navigate to batch transactions page and initiate signing
     await page.getByText('Batch Transactions').first().click();
     await page
-      .locator(SelectorsEnum.nativeAuthContainer)
+      .locator(SelectorsEnum.batchTransactionsContainer)
       .waitFor({ state: 'visible' });
     await page.getByTestId(SelectorsEnum.signAndBatchButton).click();
 
@@ -94,16 +90,35 @@ test.describe('Batch Transactions', () => {
       urlSubstring: OriginPageEnum.templateDashboard
     });
 
-    // Verify we're back on the template page
-    await expect(templatePage).toHaveURL(/localhost:3000/);
-
     // Wait for transaction toast to be displayed
     await TestActions.waitForToastToBeDisplayed(templatePage);
 
     // Check that the transaction toast shows that all transactions are signed
-    await TestActions.checkToastShowsTransactionsSigned(
-      templatePage,
-      numberOfTransactions
-    );
+    await TestActions.waitForTransactionToastToContain({
+      page: templatePage,
+      toastContent: '5 / 5 transactions processed'
+    });
+
+    // Wait for the transaction toast to be closed
+    await TestActions.waitForToastToBeClosed(templatePage);
+
+    // Parse ping/pong transactions table
+    const allTransactions = await TestActions.parseTransactionsTable({
+      page,
+      tableType: 'all',
+      maxRows: 10
+    });
+
+    // Count transactions with method and age in minutes
+    const transactionCount = TestActions.countTransactions(allTransactions, {
+      methods: ['transaction'],
+      maxAgeInMinutes: 1
+    });
+
+    // Verify we found exactly 5 matching transaction
+    expect(
+      transactionCount,
+      `Expected 5 transaction with method="transaction", but found ${transactionCount}. Total transactions: ${allTransactions.length}`
+    ).toBe(5);
   });
 });
